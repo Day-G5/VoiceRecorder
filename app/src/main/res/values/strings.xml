@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Voice Recorder</string>
+    <string name="tile_label">Record</string>
+    <string name="billing_unavailable">Purchases are not available right now.</string>
+    <string name="billing_failed">The purchase could not be completed.</string>
+    <string name="billing_pending">Your purchase is pending. Ads will be removed once it completes.</string>
+</resources>
