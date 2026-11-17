@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 enum class Status { IDLE, RECORDING, PAUSED, SAVING }
 
@@ -43,6 +44,4 @@ object RecorderState {
     internal fun pushLevel(v: Float) { _levels.value = (_levels.value + v).takeLast(MAX_LEVELS) }
     internal fun clearLevels() { _levels.value = emptyList() }
     internal fun emit(e: Event) { _events.tryEmit(e) }
-
-    private inline fun <T> MutableStateFlow<T>.update(f: (T) -> T) { value = f(value) }
 }

@@ -65,14 +65,20 @@ class RecorderService : Service() {
             ACTION_RESUME -> resume()
             ACTION_STOP -> stopAndSave()
             ACTION_TOGGLE -> if (RecorderState.state.value.status == Status.PAUSED) resume() else pause(false)
-            else -> if (engine == null) stopSelf()
+            else -> Unit
         }
+        if (engine == null && RecorderState.state.value.status == Status.IDLE) stopSelf()
         return START_NOT_STICKY // never restart on our own: a silent restart would record without the user knowing
     }
 
     private fun start(p: QualityPreset) {
         // startForegroundService() requires startForeground() promptly, whatever happens next.
-        enterForeground(buildNotification("Starting…", paused = false))
+        try {
+            enterForeground(buildNotification("Starting…", paused = false))
+        } catch (e: Exception) { // e.g. SecurityException on API 34+ when the mic permission was revoked meanwhile
+            fail("Could not start recording: ${e.message}")
+            return
+        }
         if (engine != null || RecorderState.state.value.status == Status.SAVING) return
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             fail("Microphone permission is needed to record.")
@@ -241,7 +247,20 @@ class RecorderService : Service() {
 
     override fun onDestroy() {
         // The system is tearing us down while recording (e.g. a kill): close the file so the data is as intact as possible.
-        engine?.let { e -> engine = null; runCatching { e.stop() } }
+        engine?.let { e ->
+            engine = null
+            val part = partFile
+            val name = finalName
+            val wav = preset.wav
+            val app = application as RecorderApp
+            worker.execute { // never block the main thread here
+                e.stop()
+                if (part != null && name != null && AudioFiles.finish(part, File(app.container.repo.dir, name), wav)) {
+                    app.container.repo.releasePart(part)
+                    app.container.ads.countSavedRecording()
+                }
+            }
+        }
         main.removeCallbacks(tick)
         abandonFocus()
         releaseWakeLock()

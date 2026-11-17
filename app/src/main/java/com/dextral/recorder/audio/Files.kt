@@ -24,6 +24,22 @@ import java.nio.ByteBuffer
 object AudioFiles {
     /** ADTS stream -> M4A (no re-encode). Returns false when the stream holds no frames. */
     fun adtsToM4a(adts: File, out: File): Boolean {
+        val tmp = File(out.path + ".tmp") // never leave a half-written file under the final name
+        tmp.delete()
+        val ok = try {
+            muxAdts(adts, tmp)
+        } catch (e: Exception) {
+            tmp.delete()
+            throw e
+        }
+        if (!ok || tmp.length() == 0L || !tmp.renameTo(out)) {
+            tmp.delete()
+            return false
+        }
+        return true
+    }
+
+    private fun muxAdts(adts: File, out: File): Boolean {
         BufferedInputStream(FileInputStream(adts), 64 * 1024).use { input ->
             val reader = AdtsReader(input)
             val first = reader.next() ?: return false
@@ -45,6 +61,8 @@ object AudioFiles {
                     n++
                     payload = reader.next()
                 }
+                muxer.stop() // writes the moov box: a failure here must NOT count as success
+                started = false
             } finally {
                 if (started) runCatching { muxer.stop() }
                 runCatching { muxer.release() }
@@ -78,6 +96,7 @@ object AudioFiles {
             }
         } catch (e: Exception) {
             target.delete()
+            File(target.path + ".tmp").delete()
             false
         }
         if (ok && !wav) part.delete()
@@ -87,6 +106,7 @@ object AudioFiles {
     /** Recovers every leftover ".part" file in [dir] (skipping the active ones from [skip]). Returns the number of recordings recovered. */
     fun recoverAll(dir: File, skip: () -> Set<String>): Int {
         val files = dir.listFiles() ?: return 0
+        files.filter { it.name.endsWith(".tmp") }.forEach { it.delete() } // interrupted remux leftovers (the .part is intact)
         val skipNames = skip() // read AFTER listing: a part file seen in the listing was registered before it was created
         val parts = files.filter { it.isFile && RecordingNames.isPart(it.name) && it.name !in skipNames }.map { PartFile(it.name, it.length()) }
         val existing = files.filter { !RecordingNames.isPart(it.name) }.map { it.name }.toSet()
@@ -191,11 +211,14 @@ object AudioFiles {
                 }
                 ex.advance()
             }
+            muxer.stop()
+            started = false
         } finally {
             if (started) runCatching { muxer.stop() }
             runCatching { muxer.release() }
             ex.release()
         }
+        if (written == 0) dst.delete()
         return written > 0
     }
 }

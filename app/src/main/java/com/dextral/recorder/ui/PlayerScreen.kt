@@ -67,11 +67,24 @@ fun PlayerScreen(c: AppContainer, name: String, onBack: () -> Unit, onTrim: () -
 
     DisposableEffect(player) {
         player?.setOnCompletionListener { playing = false; pos = duration }
+        player?.setOnErrorListener { _, _, _ -> playing = false; true }
         onDispose { runCatching { player?.release() } }
+    }
+    // No service backs playback, so stop when the app leaves the screen.
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, player) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_STOP && playing) {
+                runCatching { player?.pause() }
+                playing = false
+            }
+        }
+        lifecycle.addObserver(obs)
+        onDispose { lifecycle.removeObserver(obs) }
     }
     LaunchedEffect(playing, player) {
         while (playing && player != null) {
-            if (!seeking) pos = player.currentPosition
+            if (!seeking) runCatching { pos = player.currentPosition }
             delay(200)
         }
     }

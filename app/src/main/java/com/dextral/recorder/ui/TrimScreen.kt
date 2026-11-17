@@ -59,10 +59,13 @@ fun TrimScreen(c: AppContainer, name: String, onBack: () -> Unit, onDone: () -> 
     LaunchedEffect(previewing) {
         val p = player ?: return@LaunchedEffect
         if (!previewing || r == null) return@LaunchedEffect
-        p.seekTo(r.startMs.toInt()); p.start()
-        while (previewing && p.isPlaying && p.currentPosition < r.endMs) delay(50)
-        runCatching { p.pause() }
-        previewing = false
+        try {
+            p.seekTo(r.startMs.toInt()); p.start()
+            while (previewing && p.isPlaying && p.currentPosition < r.endMs) delay(50)
+        } finally {
+            runCatching { p.pause() } // also runs when the effect is cancelled (Stop, slider drag, Save)
+            previewing = false
+        }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -97,7 +100,7 @@ fun TrimScreen(c: AppContainer, name: String, onBack: () -> Unit, onDone: () -> 
                                 val ext = RecordingNames.extOf(name)
                                 val outName = RecordingNames.unique(RecordingNames.trimBase(RecordingNames.baseOf(name)), ext) { c.repo.exists(it) }
                                 val ok = withContext(Dispatchers.IO) { AudioFiles.trim(c.repo.file(name), c.repo.file(outName), r) }
-                                c.repo.refresh()
+                                withContext(kotlinx.coroutines.NonCancellable) { c.repo.refresh() }
                                 busy = false
                                 if (ok) onDone() else message = "Trimming failed."
                             }

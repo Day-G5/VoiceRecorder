@@ -53,7 +53,10 @@ class RecordingsRepository(context: Context, private val prefs: Prefs) {
 
     fun newPartFile(preset: QualityPreset): Pair<File, String> {
         val base = RecordingNames.defaultBase(LocalDateTime.now())
-        val finalName = RecordingNames.unique(base, preset.extension) { exists(it) }
+        val finalName = RecordingNames.unique(base, preset.extension) {
+            val part = RecordingNames.partName(RecordingNames.baseOf(it), preset.streamExtension)
+            exists(it) || File(dir, part).exists() || part in activeParts
+        }
         val finalBase = RecordingNames.baseOf(finalName)
         val part = RecordingNames.partName(finalBase, preset.streamExtension)
         activeParts.add(part) // registered before the file exists

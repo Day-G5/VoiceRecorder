@@ -31,8 +31,10 @@ class MainActivity : ComponentActivity() {
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         val granted = result[Manifest.permission.RECORD_AUDIO] == true || hasMic()
         micDenied.value = !granted
-        if (granted) RecorderService.start(this, container.prefs.preset.value)
+        if (granted && !RecorderState.isActive) RecorderService.start(this, container.prefs.preset.value)
     }
+
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     private fun hasMic() = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
@@ -44,7 +46,7 @@ class MainActivity : ComponentActivity() {
             RecorderService.start(this, container.prefs.preset.value)
             if (Build.VERSION.SDK_INT >= 33 &&
                 ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) permissions.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+            ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         } else {
             val wanted = buildList {
                 add(Manifest.permission.RECORD_AUDIO)
